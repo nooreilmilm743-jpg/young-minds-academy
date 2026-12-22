@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#243b53"><title>YMA — Young Minds Academy</title>
+<style>
+:root{--navy:#243b53;--blue:#35658a;--bg:#f3f6f8;--line:#dce4ea;--ink:#263238}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px Arial,sans-serif}
+header{background:var(--navy);color:white;padding:16px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:20px;margin:0}small{opacity:.8}main{max-width:1000px;margin:18px auto;padding:0 12px}
+.card{background:white;border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+button{border:0;border-radius:8px;background:var(--navy);color:white;padding:10px 14px;cursor:pointer;margin:3px}
+button.light{background:#eaf0f4;color:var(--navy)}button.red{background:#9b4141}
+input,textarea,select{width:100%;padding:10px;border:1px solid #cbd6de;border-radius:8px;margin:5px 0 10px;font:inherit}
+textarea{min-height:70px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+nav{display:flex;gap:5px;flex-wrap:wrap;margin:12px 0}nav button{background:#eaf0f4;color:var(--navy)}
+section{display:none}section.active{display:block}.item{padding:10px 0;border-top:1px solid var(--line)}.muted{color:#687985;font-size:13px}
+#login{max-width:520px;margin:35px auto;text-align:center}.hide{display:none!important}
+@media(max-width:600px){.grid{grid-template-columns:1fr}header{align-items:flex-start}}
+</style>
+</head>
+<body>
+<header><div><h1>YMA — Young Minds Academy</h1><small>Learn Together • Grow Together • Achieve Together</small></div><div id="userbar" class="hide"><span id="who"></span> <button class="light" id="logout">Sign out</button></div></header>
+<main>
+<div id="login" class="card"><h2>Welcome to YMA</h2><p>Sign in using your Google account.</p><button id="googleLogin">Continue with Google</button><p class="muted">Only approved academy accounts can access shared academy data.</p><p id="authMessage" class="muted"></p></div>
+<div id="pending" class="card hide"><h2>Account awaiting approval</h2><p>Your Google sign-in worked, but an academy administrator has not assigned your Student or Teacher role yet.</p><p id="pendingEmail"></p><button id="pendingLogout" class="light">Sign out</button></div>
+<div id="app" class="hide">
+<div class="card"><b id="welcome"></b><div class="muted" id="roleText"></div><p class="muted">Shared online workspace. Changes are saved to Cloud Firestore.</p></div>
+<nav>
+<button data-tab="classes">Classes</button><button data-tab="notices">Notices</button><button data-tab="resources">Library</button><button data-tab="projects">Projects</button><button data-tab="attendance">Attendance</button><button data-tab="homework">Homework</button><button data-tab="admin">Admin</button>
+</nav>
+<section id="classes" class="active"><div class="card"><h2>Class schedule</h2><div id="classList"></div></div><div class="card teacherOnly"><h3>Add a class</h3><form id="classForm"><div class="grid"><input name="title" required placeholder="Subject / class title"><input name="teacher" required placeholder="Teacher / presenter"><input name="date" type="date" required><input name="time" type="time" required></div><input name="url" type="url" placeholder="Google Meet link (optional)"><textarea name="description" placeholder="What will be covered?"></textarea><button>Save class</button></form></div></section>
+<section id="notices"><div class="card"><h2>Notices</h2><div id="noticeList"></div></div><div class="card teacherOnly"><h3>Post notice</h3><form id="noticeForm"><input name="title" required placeholder="Notice title"><textarea name="body" required placeholder="Notice details"></textarea><button>Publish notice</button></form></div></section>
+<section id="resources"><div class="card"><h2>Digital library</h2><div id="resourceList"></div></div><div class="card teacherOnly"><h3>Add learning resource</h3><form id="resourceForm"><input name="title" required placeholder="Resource title"><input name="subject" placeholder="Subject"><input name="url" type="url" placeholder="Public learning link"><button>Add resource</button></form><p class="muted">Use approved share links. File uploads need Firebase Storage setup, which is not enabled in this starter.</p></div></section>
+<section id="projects"><div class="card"><h2>Projects</h2><div id="projectList"></div></div><div class="card teacherOnly"><h3>Add project</h3><form id="projectForm"><input name="title" required placeholder="Project title"><textarea name="description" placeholder="Description"></textarea><input name="due" type="date"><button>Add project</button></form></div></section>
+<section id="attendance"><div class="card"><h2>Attendance</h2><p class="muted">Teachers can mark attendance. Students can view the shared record.</p><div id="attendanceList"></div></div><div class="card teacherOnly"><h3>Mark attendance</h3><form id="attendanceForm"><input name="date" type="date" required><input name="studentEmail" type="email" required placeholder="Student Google email"><select name="status"><option>Present</option><option>Absent</option></select><button>Save attendance</button></form></div></section>
+<section id="homework"><div class="card"><h2>Homework</h2><div id="homeworkList"></div></div><div class="card teacherOnly"><h3>Assign homework</h3><form id="homeworkForm"><input name="title" required placeholder="Homework title"><textarea name="details" required placeholder="Instructions"></textarea><input name="due" type="date"><button>Publish homework</button></form></div></section>
+<section id="admin"><div class="card"><h2>Account role setup</h2><p>For safety, roles are assigned by an administrator in Firebase Console. Do not make yourself a teacher from this page.</p><p class="muted">Admin: open Firestore → users → create a document whose ID is the user's Firebase Authentication UID. Add fields: email (string), name (string), role (string: admin, teacher, or student), approved (boolean: true). Keep the academy limited to approved accounts.</p><p id="uidBox" class="muted"></p></div></section>
+</div>
+</main>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+import { getFirestore, doc, getDoc, collection, addDoc, query, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+
+// Firebase Web App configuration
+const firebaseConfig = {
+  apiKey: "AIzaSyAA5EjB5t5DoM1eu8ce6W0YpNONZQRjiv8",
+  authDomain: "young-minds-ucadmy.firebaseapp.com",
+  databaseURL: "https://young-minds-ucadmy-default-rtdb.firebaseio.com",
+  projectId: "young-minds-ucadmy",
+  storageBucket: "young-minds-ucadmy.firebasestorage.app",
+  messagingSenderId: "117965904096",
+  appId: "1:117965904096:web:80ae62a6ac676c40245885",
+  measurementId: "G-X8E6C6DM2H"
+};
+const configured = !Object.values(firebaseConfig).some(v => String(v).startsWith("PASTE_"));
+const loginBox=document.querySelector("#login"),pending=document.querySelector("#pending"),appBox=document.querySelector("#app"),userbar=document.querySelector("#userbar"),msg=document.querySelector("#authMessage");
+let auth,db,currentUser=null,currentRole=null,unsubs=[];
+if(configured){const app=initializeApp(firebaseConfig);auth=getAuth(app);db=getFirestore(app);onAuthStateChanged(auth,async user=>{clearListeners();currentUser=user;if(!user){show("login");userbar.classList.add("hide");return}userbar.classList.remove("hide");document.querySelector("#who").textContent=user.email||user.displayName||"Signed in";document.querySelector("#uidBox").textContent="Your Firebase UID: "+user.uid;try{const snap=await getDoc(doc(db,"users",user.uid));if(!snap.exists()||snap.data().approved!==true||!["admin","teacher","student"].includes(snap.data().role)){document.querySelector("#pendingEmail").textContent=user.email||"";show("pending");return}currentRole=snap.data().role;document.querySelector("#welcome").textContent="Welcome, "+(snap.data().name||user.displayName||"YMA member");document.querySelector("#roleText").textContent="Role: "+currentRole;document.querySelectorAll(".teacherOnly").forEach(x=>x.classList.toggle("hide",!["admin","teacher"].includes(currentRole)));show("app");listenAll()}catch(e){msg.textContent="Could not load your profile: "+e.message;show("login")}})}
+else{msg.textContent="Firebase setup is not complete yet. Paste your Web app config into this file, then upload it to hosting.";document.querySelector("#googleLogin").disabled=true}
+function show(which){loginBox.classList.toggle("hide",which!=="login");pending.classList.toggle("hide",which!=="pending");appBox.classList.toggle("hide",which!=="app")}
+function clearListeners(){unsubs.forEach(fn=>fn());unsubs=[]}
+document.querySelector("#googleLogin").onclick=async()=>{try{await signInWithPopup(auth,new GoogleAuthProvider())}catch(e){msg.textContent=e.message}};
+document.querySelector("#logout").onclick=()=>signOut(auth);document.querySelector("#pendingLogout").onclick=()=>signOut(auth);
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{document.querySelectorAll("section").forEach(s=>s.classList.toggle("active",s.id===b.dataset.tab))});
+function listen(col,render){const q=query(collection(db,col),orderBy("createdAt","desc"));unsubs.push(onSnapshot(q,s=>render(s.docs.map(d=>({id:d.id,...d.data()}))),e=>console.error(e)))}
+function safe(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function item(title,detail,extra=""){return `<div class="item"><b>${safe(title)}</b><div class="muted">${safe(detail||"")}</div>${extra}</div>`}
+function listenAll(){
+ listen("classes",a=>document.querySelector("#classList").innerHTML=a.map(x=>item(x.title,`${x.date||""} ${x.time||""} · ${x.teacher||""} · ${x.description||""}`,x.url?`<a href="${safe(x.url)}" target="_blank" rel="noopener">Join class</a>`:"")).join("")||"No classes yet.");
+ listen("notices",a=>document.querySelector("#noticeList").innerHTML=a.map(x=>item(x.title,x.body)).join("")||"No notices yet.");
+ listen("resources",a=>document.querySelector("#resourceList").innerHTML=a.map(x=>item(x.title,x.subject,x.url?`<a href="${safe(x.url)}" target="_blank" rel="noopener">Open resource</a>`:"")).join("")||"No resources yet.");
+ listen("projects",a=>document.querySelector("#projectList").innerHTML=a.map(x=>item(x.title,`${x.description||""} · Due: ${x.due||"Not set"}`)).join("")||"No projects yet.");
+ listen("attendance",a=>document.querySelector("#attendanceList").innerHTML=a.map(x=>item(x.studentEmail,`${x.date||""} · ${x.status||""}`)).join("")||"No attendance records yet.");
+ listen("homework",a=>document.querySelector("#homeworkList").innerHTML=a.map(x=>item(x.title,`${x.details||""} · Due: ${x.due||"Not set"}`)).join("")||"No homework yet.");
+}
+async function addForm(id,col,fields){document.querySelector("#"+id).addEventListener("submit",async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));try{await addDoc(collection(db,col),{...f,createdBy:currentUser.uid,createdAt:serverTimestamp()});e.target.reset()}catch(err){alert("Could not save: "+err.message)}})}
+addForm("classForm","classes",[]);addForm("noticeForm","notices",[]);addForm("resourceForm","resources",[]);addForm("projectForm","projects",[]);addForm("attendanceForm","attendance",[]);addForm("homeworkForm","homework",[]);
+</script>
+</body></html>
